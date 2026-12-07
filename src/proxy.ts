@@ -11,8 +11,6 @@ const PROTECTED_PATHS = [
   "/admin",
 ];
 
-const AUTH_PAGES = ["/login", "/signup"];
-
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -32,11 +30,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  const isAuthPage = AUTH_PAGES.some((route) => pathname === route);
-  if (isAuthPage && session) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
-
   return NextResponse.next();
 }
 
@@ -48,7 +41,5 @@ export const config = {
     "/tracker/:path*",
     "/calendar/:path*",
     "/admin/:path*",
-    "/login",
-    "/signup",
   ],
 };

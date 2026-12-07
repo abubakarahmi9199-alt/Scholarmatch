@@ -73,10 +73,13 @@ export async function verifySessionToken(
 
 export async function setSessionCookie(token: string): Promise<void> {
   const cookieStore = await cookies();
+  const isHttpsProd =
+    process.env.NODE_ENV === "production" &&
+    Boolean(process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://"));
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttpsProd,
     path: "/",
     maxAge: SESSION_DURATION_SECONDS,
   });
