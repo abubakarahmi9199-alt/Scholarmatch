@@ -339,85 +339,125 @@ const SAMPLE_SCHOLARSHIPS = [
 ];
 
 async function main() {
-  console.log("Seeding ScholarMatch database...");
+  const isReset =
+    process.argv.includes("--reset") || process.env.SEED_RESET === "true";
+  const isProd = process.env.NODE_ENV === "production";
+  const includeDemoUsers =
+    !isProd || process.env.SEED_INCLUDE_DEMO_USERS === "true";
 
-  // Clear existing data in safe dependency order for idempotent re-seeding
-  await prisma.reminderLog.deleteMany();
-  await prisma.savedScholarship.deleteMany();
-  await prisma.profile.deleteMany();
-  await prisma.scholarship.deleteMany();
-  await prisma.user.deleteMany();
-
-  const adminPasswordHash = await bcrypt.hash("Admin123!", 10);
-  const demoPasswordHash = await bcrypt.hash("Demo123!", 10);
-
-  const adminUser = await prisma.user.create({
-    data: {
-      name: "Admin Coordinator",
-      email: "admin@scholarmatch.dev",
-      passwordHash: adminPasswordHash,
-      role: "ADMIN",
-      plan: "PRO",
-    },
-  });
-
-  const demoUser = await prisma.user.create({
-    data: {
-      name: "Maya Lin",
-      email: "demo@scholarmatch.dev",
-      passwordHash: demoPasswordHash,
-      role: "USER",
-      plan: "FREE",
-      profile: {
-        create: {
-          degree: "Bachelors",
-          gpa: 3.65,
-          city: "Austin",
-          incomeBracket: "30K_60K",
-          maxIncomeValue: 60000,
-          fieldOfStudy: "Computer Science",
-        },
-      },
-    },
-  });
-
-  const createdScholarships = [];
-  for (const s of SAMPLE_SCHOLARSHIPS) {
-    const created = await prisma.scholarship.create({
-      data: {
-        ...s,
-        isSample: true,
-      },
-    });
-    createdScholarships.push(created);
+  if (isReset && isProd) {
+    throw new Error(
+      "Refusing to run destructive --reset seed in production (NODE_ENV=production)."
+    );
   }
 
-  // Save 3 sample scholarships for demo user so dashboard, tracker, and calendar are immediately populated
-  await prisma.savedScholarship.createMany({
-    data: [
-      {
-        userId: demoUser.id,
-        scholarshipId: createdScholarships[0].id, // 3 days from now
-        status: "IN_PROGRESS",
-        notes: "Drafting personal statement and requesting transcript.",
+  console.log(
+    `Seeding ScholarMatch database (mode: ${isReset ? "reset" : "safe-idempotent"})...`
+  );
+
+  if (isReset) {
+    await prisma.reminderLog.deleteMany();
+    await prisma.savedScholarship.deleteMany();
+    await prisma.profile.deleteMany();
+    await prisma.scholarship.deleteMany();
+    await prisma.user.deleteMany();
+  }
+
+  let createdCount = 0;
+  let existingCount = 0;
+  const seededScholarships = [];
+
+  for (const s of SAMPLE_SCHOLARSHIPS) {
+    const existing = await prisma.scholarship.findFirst({
+      where: { title: s.title },
+    });
+    if (existing) {
+      existingCount += 1;
+      seededScholarships.push(existing);
+    } else {
+      const created = await prisma.scholarship.create({
+        data: { ...s, isSample: true },
+      });
+      createdCount += 1;
+      seededScholarships.push(created);
+    }
+  }
+
+  if (includeDemoUsers) {
+    const adminPasswordHash = await bcrypt.hash("Admin123!", 10);
+    const demoPasswordHash = await bcrypt.hash("Demo123!", 10);
+
+    await prisma.user.upsert({
+      where: { email: "admin@scholarmatch.dev" },
+      update: {},
+      create: {
+        name: "Admin Coordinator",
+        email: "admin@scholarmatch.dev",
+        passwordHash: adminPasswordHash,
+        role: "ADMIN",
+        plan: "PRO",
       },
-      {
-        userId: demoUser.id,
-        scholarshipId: createdScholarships[1].id, // 7 days from now
-        status: "NOT_STARTED",
-        notes: "Need recommendation letter from civic club advisor.",
+    });
+
+    const demoUser = await prisma.user.upsert({
+      where: { email: "demo@scholarmatch.dev" },
+      update: {},
+      create: {
+        name: "Maya Lin",
+        email: "demo@scholarmatch.dev",
+        passwordHash: demoPasswordHash,
+        role: "USER",
+        plan: "FREE",
+        profile: {
+          create: {
+            degree: "Bachelors",
+            gpa: 3.65,
+            city: "Austin",
+            incomeBracket: "30K_60K",
+            maxIncomeValue: 60000,
+            fieldOfStudy: "Computer Science",
+          },
+        },
       },
-      {
-        userId: demoUser.id,
-        scholarshipId: createdScholarships[3].id, // 14 days from now
-        status: "APPLIED",
-        notes: "Submitted online application and confirmation receipt saved.",
-      },
-    ],
-  });
+    });
+
+    const existingDemoSaves = await prisma.savedScholarship.count({
+      where: { userId: demoUser.id },
+    });
+
+    if (existingDemoSaves === 0 && seededScholarships.length >= 4) {
+      await prisma.savedScholarship.createMany({
+        data: [
+          {
+            userId: demoUser.id,
+            scholarshipId: seededScholarships[0].id,
+            status: "IN_PROGRESS",
+            notes: "Drafting personal statement and requesting transcript.",
+          },
+          {
+            userId: demoUser.id,
+            scholarshipId: seededScholarships[1].id,
+            status: "NOT_STARTED",
+            notes: "Need recommendation letter from civic club advisor.",
+          },
+          {
+            userId: demoUser.id,
+            scholarshipId: seededScholarships[3].id,
+            status: "APPLIED",
+            notes:
+              "Submitted online application and confirmation receipt saved.",
+          },
+        ],
+      });
+    }
+  }
 
   console.log(
-    `Seeded ${createdScholarships.length} [SAMPLE] scholarships, admin (${adminUser.email}), and demo user (${demoUser.email}).`
+    `Seed complete: ${createdCount} [SAMPLE] scholarships created, ${existingCount} already present.${
+      includeDemoUsers
+        ? " Demo accounts ensured (admin@scholarmatch.dev, demo@scholarmatch.dev)."
+        : " Demo users skipped (set SEED_INCLUDE_DEMO_USERS=true to include in production)."
+    }`
   );
 }
 

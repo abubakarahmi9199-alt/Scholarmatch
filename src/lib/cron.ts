@@ -6,6 +6,13 @@ const globalForCron = globalThis as unknown as {
 };
 
 export function startReminderCron(): void {
+  if (
+    process.env.VERCEL === "1" ||
+    process.env.DISABLE_LOCAL_CRON === "true"
+  ) {
+    return;
+  }
+
   if (globalForCron.scholarMatchReminderCronStarted) {
     return;
   }

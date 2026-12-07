@@ -1,0 +1,88 @@
+// Production PostgreSQL schema for ScholarMatch (e.g., Neon, Supabase, RDS).
+// Matches prisma/schema.prisma models and types 1:1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String             @id @default(cuid())
+  name                 String
+  email                String             @unique
+  passwordHash         String
+  role                 String             @default("USER")
+  plan                 String             @default("FREE")
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  profile              Profile?
+  savedScholarships    SavedScholarship[]
+  reminderLogs         ReminderLog[]
+}
+
+model Profile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  degree         String
+  gpa            Float
+  city           String
+  incomeBracket  String
+  maxIncomeValue Int
+  fieldOfStudy   String?
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Scholarship {
+  id              String             @id @default(cuid())
+  title           String
+  provider        String
+  description     String
+  amount          Int
+  deadline        DateTime
+  minGpa          Float
+  eligibleDegrees String
+  city            String
+  maxIncome       Int?
+  applicationUrl  String
+  isSample        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  savedBy         SavedScholarship[]
+  reminderLogs    ReminderLog[]
+}
+
+model SavedScholarship {
+  id            String      @id @default(cuid())
+  userId        String
+  scholarshipId String
+  status        String      @default("NOT_STARTED")
+  notes         String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scholarshipId])
+  @@index([userId])
+}
+
+model ReminderLog {
+  id            String      @id @default(cuid())
+  userId        String
+  scholarshipId String
+  daysBefore    Int
+  channel       String      @default("CONSOLE")
+  sentAt        DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scholarshipId, daysBefore])
+  @@index([userId])
+}
