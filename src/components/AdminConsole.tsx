@@ -175,22 +175,26 @@ export function AdminConsole({
   };
 
   const handleDelete = async (id: string) => {
+    setError(null);
     try {
       const res = await fetch(`/api/admin/scholarships/${id}`, {
         method: "DELETE",
       });
-      if (res.ok) {
-        setScholarships((prev) => prev.filter((s) => s.id !== id));
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Failed to delete scholarship");
+        return;
       }
+      setScholarships((prev) => prev.filter((s) => s.id !== id));
     } catch {
-      // ignore
+      setError("Network error while deleting scholarship");
     }
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => setTab("scholarships")}
@@ -232,7 +236,20 @@ export function AdminConsole({
         </div>
       </div>
 
+      {error && !modalOpen && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+          {error}
+        </div>
+      )}
+
       {tab === "scholarships" ? (
+        scholarships.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              No scholarships in the catalog yet. Click &ldquo;Add Scholarship&rdquo; to create one.
+            </p>
+          </div>
+        ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
@@ -294,6 +311,13 @@ export function AdminConsole({
               ))}
             </tbody>
           </table>
+        </div>
+        )
+      ) : users.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            No registered users found.
+          </p>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">

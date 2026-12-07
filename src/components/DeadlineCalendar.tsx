@@ -93,8 +93,34 @@ export function DeadlineCalendar({
     : [];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+    <div className="space-y-6">
+      {events.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center dark:border-slate-700 dark:bg-slate-900">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            No upcoming scholarship deadlines to display yet.
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Complete your{" "}
+            <Link
+              href="/profile"
+              className="font-semibold text-blue-600 hover:underline dark:text-blue-400"
+            >
+              student profile
+            </Link>{" "}
+            or save scholarships in{" "}
+            <Link
+              href="/matches"
+              className="font-semibold text-blue-600 hover:underline dark:text-blue-400"
+            >
+              Matches
+            </Link>{" "}
+            to populate your calendar.
+          </p>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             {monthTitle}
@@ -152,7 +178,7 @@ export function DeadlineCalendar({
         <div className="grid grid-cols-7 gap-1">
           {cells.map((cell, idx) => {
             if (!cell.day || !cell.dateKey) {
-              return <div key={`empty-${idx}`} className="h-20 rounded-xl" />;
+              return <div key={`empty-${idx}`} className="h-14 rounded-xl sm:h-20" />;
             }
 
             const dayEvents = eventsByDate.get(cell.dateKey) ?? [];
@@ -164,7 +190,7 @@ export function DeadlineCalendar({
                 key={cell.dateKey}
                 type="button"
                 onClick={() => setSelectedDateKey(cell.dateKey)}
-                className={`flex h-20 flex-col items-start justify-between rounded-xl border p-1.5 text-left transition ${
+                className={`flex h-14 flex-col items-start justify-between rounded-xl border p-1 text-left transition sm:h-20 sm:p-1.5 ${
                   isSelected
                     ? "border-blue-600 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/40"
                     : isToday
@@ -173,7 +199,7 @@ export function DeadlineCalendar({
                 }`}
               >
                 <span
-                  className={`text-xs font-semibold ${
+                  className={`text-[11px] font-semibold sm:text-xs ${
                     isToday
                       ? "text-blue-600 dark:text-blue-400"
                       : "text-slate-700 dark:text-slate-300"
@@ -182,7 +208,20 @@ export function DeadlineCalendar({
                   {cell.day}
                 </span>
 
-                <div className="w-full space-y-0.5 overflow-hidden">
+                {dayEvents.length > 0 && (
+                  <div className="flex flex-wrap gap-1 sm:hidden">
+                    {dayEvents.slice(0, 3).map((ev) => (
+                      <span
+                        key={ev.id}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          ev.isSaved ? "bg-blue-600" : "bg-emerald-600"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="hidden w-full space-y-0.5 overflow-hidden sm:block">
                   {dayEvents.slice(0, 2).map((ev) => (
                     <div
                       key={ev.id}
@@ -265,6 +304,7 @@ export function DeadlineCalendar({
             </div>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );
