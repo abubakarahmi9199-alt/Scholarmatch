@@ -1,0 +1,88 @@
+// Prisma schema compatible with SQLite (local dev) and PostgreSQL (production).
+// To switch to PostgreSQL for production, change provider = "postgresql" and update DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String             @id @default(cuid())
+  name                 String
+  email                String             @unique
+  passwordHash         String
+  role                 String             @default("USER") // "USER" | "ADMIN"
+  plan                 String             @default("FREE") // "FREE" | "PRO"
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  profile              Profile?
+  savedScholarships    SavedScholarship[]
+  reminderLogs         ReminderLog[]
+}
+
+model Profile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  degree         String
+  gpa            Float
+  city           String
+  incomeBracket  String   // "UNDER_30K" | "30K_60K" | "60K_100K" | "100K_150K" | "OVER_150K"
+  maxIncomeValue Int      // Numeric upper bound derived from incomeBracket for matching
+  fieldOfStudy   String?
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Scholarship {
+  id              String             @id @default(cuid())
+  title           String
+  provider        String
+  description     String
+  amount          Int
+  deadline        DateTime
+  minGpa          Float
+  eligibleDegrees String             // Comma-separated list, e.g. "Bachelors,Masters"
+  city            String             // Specific city or "Nationwide"
+  maxIncome       Int?               // Null means no household income cap
+  applicationUrl  String
+  isSample        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  savedBy         SavedScholarship[]
+  reminderLogs    ReminderLog[]
+}
+
+model SavedScholarship {
+  id            String      @id @default(cuid())
+  userId        String
+  scholarshipId String
+  status        String      @default("NOT_STARTED") // "NOT_STARTED" | "IN_PROGRESS" | "APPLIED" | "SELECTED" | "REJECTED"
+  notes         String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scholarshipId])
+  @@index([userId])
+}
+
+model ReminderLog {
+  id            String      @id @default(cuid())
+  userId        String
+  scholarshipId String
+  daysBefore    Int         // 7 | 3 | 1
+  channel       String      @default("CONSOLE") // "EMAIL" | "CONSOLE"
+  sentAt        DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scholarshipId, daysBefore])
+  @@index([userId])
+}
