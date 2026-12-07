@@ -15,6 +15,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = token ? await verifySessionToken(token) : null;
+  const hasInvalidToken = Boolean(token && !session);
 
   const isProtected = PROTECTED_PATHS.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`)
@@ -23,14 +24,25 @@ export async function proxy(request: NextRequest) {
   if (isProtected && !session) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    if (hasInvalidToken) {
+      loginUrl.searchParams.set("reason", "expired");
+    }
+    const response = NextResponse.redirect(loginUrl);
+    if (hasInvalidToken) {
+      response.cookies.delete(SESSION_COOKIE_NAME);
+    }
+    return response;
   }
 
   if (pathname.startsWith("/admin") && session && session.role !== "ADMIN") {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  if (hasInvalidToken) {
+    response.cookies.delete(SESSION_COOKIE_NAME);
+  }
+  return response;
 }
 
 export const config = {
@@ -41,5 +53,7 @@ export const config = {
     "/tracker/:path*",
     "/calendar/:path*",
     "/admin/:path*",
+    "/login",
+    "/signup",
   ],
 };

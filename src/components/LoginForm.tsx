@@ -9,7 +9,12 @@ import { ThemeToggle } from "./ThemeToggle";
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/dashboard";
+  const rawNext = searchParams.get("next") || "/dashboard";
+  const nextPath =
+    rawNext.startsWith("/") && !rawNext.startsWith("//")
+      ? rawNext
+      : "/dashboard";
+  const sessionExpired = searchParams.get("reason") === "expired";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -75,6 +80,13 @@ export function LoginForm() {
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Log in to view your matched scholarships and deadlines.
           </p>
+
+          {sessionExpired && !error && (
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>Your previous session expired or was reset. Please sign in again.</span>
+            </div>
+          )}
 
           {error && (
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">

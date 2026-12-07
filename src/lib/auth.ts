@@ -122,10 +122,28 @@ export async function getCurrentUser() {
 }
 
 export async function requireUserPage() {
-  const user = await getCurrentUser();
-  if (!user) {
+  const session = await getSession();
+  if (!session) {
     redirect("/login");
   }
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      plan: true,
+      createdAt: true,
+      profile: true,
+    },
+  });
+
+  if (!user) {
+    redirect("/api/auth/clear-session?reason=expired");
+  }
+
   return user;
 }
 
