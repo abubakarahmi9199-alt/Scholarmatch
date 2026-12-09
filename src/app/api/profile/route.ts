@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { trackEvent } from "@/lib/analytics";
 import { getCurrentUser } from "@/lib/auth";
 import { getIncomeBracketMaxValue } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
@@ -44,6 +45,7 @@ export async function PUT(request: Request) {
       where: { userId: user.id },
       create: {
         userId: user.id,
+        organizationId: user.organizationId,
         degree,
         gpa,
         city,
@@ -59,6 +61,13 @@ export async function PUT(request: Request) {
         maxIncomeValue,
         fieldOfStudy: fieldOfStudy || null,
       },
+    });
+
+    await trackEvent({
+      userId: user.id,
+      organizationId: user.organizationId,
+      eventName: "profile_updated",
+      properties: { degree, gpa, city, incomeBracket },
     });
 
     return NextResponse.json({ profile });

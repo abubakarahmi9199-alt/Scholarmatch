@@ -6,6 +6,7 @@ import {
   parseEligibleDegrees,
 } from "@/lib/matching";
 import { prisma } from "@/lib/prisma";
+import { getVisibleScholarshipsWhere } from "@/lib/tenant";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -17,6 +18,7 @@ export async function GET(request: Request) {
   const q = (searchParams.get("q") || "").trim().toLowerCase();
   const city = (searchParams.get("city") || "").trim().toLowerCase();
   const degree = (searchParams.get("degree") || "").trim().toLowerCase();
+  const field = (searchParams.get("field") || "").trim().toLowerCase();
   const minAmountRaw = searchParams.get("minAmount");
   const deadlineBeforeRaw = searchParams.get("deadlineBefore");
   const eligibleOnly = searchParams.get("eligibleOnly") === "true";
@@ -26,10 +28,11 @@ export async function GET(request: Request) {
 
   const [scholarships, savedRows] = await Promise.all([
     prisma.scholarship.findMany({
+      where: getVisibleScholarshipsWhere(user),
       orderBy: { deadline: "asc" },
     }),
-    prisma.savedScholarship.findMany({
-      where: { userId: user.id },
+    prisma.userScholarship.findMany({
+      where: { userId: user.id, organizationId: user.organizationId },
       select: { id: true, scholarshipId: true, status: true },
     }),
   ]);
@@ -38,10 +41,10 @@ export async function GET(request: Request) {
     savedRows.map((row) => [row.scholarshipId, row])
   );
 
-  // Filter scholarships (done in JS so case-insensitive matching behaves identically on SQLite and PostgreSQL)
   const filtered = scholarships.filter((s) => {
     if (q) {
-      const hay = `${s.title} ${s.provider} ${s.description}`.toLowerCase();
+      const hay =
+        `${s.title} ${s.provider} ${s.description} ${s.eligibleFields}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     if (city && city !== "all") {
@@ -52,6 +55,12 @@ export async function GET(request: Request) {
         d.toLowerCase()
       );
       if (!degrees.includes(degree) && !degrees.includes("all")) return false;
+    }
+    if (field && field !== "all") {
+      const fieldsText = s.eligibleFields.toLowerCase();
+      if (!fieldsText.includes("all") && !fieldsText.includes(field)) {
+        return false;
+      }
     }
     if (minAmount !== null && !Number.isNaN(minAmount) && s.amount < minAmount) {
       return false;
@@ -84,7 +93,7 @@ export async function GET(request: Request) {
     ? evaluated.filter((item) => item.match.eligible)
     : evaluated;
 
-  const isFree = user.plan !== "PRO";
+  const isFree = user.plan !== "PRO" && user.role !== "ADMIN";
   const maxFreeMatches = PLAN_LIMITS.FREE.maxVisibleMatches;
   const truncatedForFreePlan =
     isFree && afterEligibilityFilter.length > maxFreeMatches;

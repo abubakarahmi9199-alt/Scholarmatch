@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { trackEvent } from "@/lib/analytics";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { updateTrackerSchema } from "@/lib/validation";
@@ -24,9 +25,12 @@ export async function PATCH(
       );
     }
 
-    // Ownership check strictly using authenticated user.id
-    const existing = await prisma.savedScholarship.findFirst({
-      where: { id, userId: user.id },
+    const existing = await prisma.userScholarship.findFirst({
+      where: {
+        id,
+        userId: user.id,
+        organizationId: user.organizationId,
+      },
     });
 
     if (!existing) {
@@ -36,7 +40,7 @@ export async function PATCH(
       );
     }
 
-    const updated = await prisma.savedScholarship.update({
+    const updated = await prisma.userScholarship.update({
       where: { id: existing.id },
       data: {
         ...(parsed.data.status !== undefined
@@ -48,6 +52,19 @@ export async function PATCH(
       },
       include: { scholarship: true },
     });
+
+    if (parsed.data.status && parsed.data.status !== existing.status) {
+      await trackEvent({
+        userId: user.id,
+        organizationId: user.organizationId,
+        eventName: "application_status_changed",
+        properties: {
+          scholarshipId: existing.scholarshipId,
+          fromStatus: existing.status,
+          toStatus: parsed.data.status,
+        },
+      });
+    }
 
     return NextResponse.json({ item: updated });
   } catch (error) {
@@ -69,8 +86,12 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  const existing = await prisma.savedScholarship.findFirst({
-    where: { id, userId: user.id },
+  const existing = await prisma.userScholarship.findFirst({
+    where: {
+      id,
+      userId: user.id,
+      organizationId: user.organizationId,
+    },
   });
 
   if (!existing) {
@@ -80,7 +101,7 @@ export async function DELETE(
     );
   }
 
-  await prisma.savedScholarship.delete({
+  await prisma.userScholarship.delete({
     where: { id: existing.id },
   });
 

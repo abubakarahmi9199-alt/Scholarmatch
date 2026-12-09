@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { trackEvent } from "@/lib/analytics";
 import { getCurrentUser } from "@/lib/auth";
 import { getStripeClient, isStripeEnabled } from "@/lib/stripe";
 
@@ -30,6 +31,13 @@ export async function POST() {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
   try {
+    await trackEvent({
+      userId: user.id,
+      organizationId: user.organizationId,
+      eventName: "checkout_started",
+      properties: { provider: "STRIPE" },
+    });
+
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer_email: user.email,
@@ -41,6 +49,7 @@ export async function POST() {
       ],
       metadata: {
         userId: user.id,
+        organizationId: user.organizationId,
       },
       success_url: `${appUrl}/pricing?checkout=success`,
       cancel_url: `${appUrl}/pricing?checkout=cancelled`,

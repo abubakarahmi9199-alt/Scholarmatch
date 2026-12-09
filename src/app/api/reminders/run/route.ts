@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { runDailyReminders } from "@/lib/reminders";
+import { enqueueReminderJob } from "@/lib/queue";
 
 export async function POST() {
   const user = await getCurrentUser();
@@ -9,12 +9,10 @@ export async function POST() {
   }
 
   try {
-    // Admins run reminders globally; regular users only trigger their own reminder check
-    const summary = await runDailyReminders(
-      new Date(),
-      user.role === "ADMIN" ? undefined : user.id
-    );
-    return NextResponse.json({ summary });
+    const result = await enqueueReminderJob({
+      userIdFilter: user.role === "ADMIN" ? undefined : user.id,
+    });
+    return NextResponse.json(result);
   } catch (error) {
     console.error("[Manual Reminder Run Error]", error);
     return NextResponse.json(

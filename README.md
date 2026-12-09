@@ -1,125 +1,46 @@
-# ScholarMatch — Scholarship Finder & Deadline Tracker
+# MeritPulse — Multi-Tenant Scholarship Finder & Deadline Tracker
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma)](https://www.prisma.io/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![BullMQ](https://img.shields.io/badge/BullMQ-Redis_Queue-DC382C)](https://docs.bullmq.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-**Live Demo:** `https://your-scholarmatch-deployment.vercel.app` *(replace with your Vercel deployment URL)*
-
-> **ScholarMatch** helps students stop missing scholarships due to scattered listings, hidden eligibility rules, and forgotten deadlines. Students build one profile, immediately see which programs they qualify for (and *why* if they don't), track applications end-to-end, and receive automated 7, 3, and 1-day deadline reminders.
+> **MeritPulse** is a responsive, multi-tenant SaaS web application for discovering scholarships, explaining eligibility matches and missing gaps, tracking deadlines, syncing external partner catalogs without duplicates, and automating 7 / 3 / 1-day reminders.
 
 ---
 
-## Screenshots
+## Core Modules & Architecture
 
-> Capture screenshots of your running app and place them under `docs/screenshots/`.
+1. **Authentication, Security & Multi-Tenant Workspace Isolation**
+   - Sign Up (`Student` or `Sponsor / Organization`), Login, and **6-digit OTP + Link Email Verification** (`/verify-email`).
+   - Dual **JWT Access (15m) + Refresh (7d) Tokens** (`jose`) with hashed `RefreshToken` persistence and rotation (`/api/auth/refresh`), plus `bcryptjs` password hashing and sliding-window IP rate limiting.
+   - **Role-Based Access Control (`STUDENT`, `SPONSOR`, `ADMIN`)** and row-level **`organizationId` tenant isolation** so Sponsor workspaces and private tenant scholarships never leak across organizations.
 
-| Landing Page | Eligibility Matcher |
-| --- | --- |
-| ![Landing Page](./docs/screenshots/landing.png) | ![Eligibility Matcher](./docs/screenshots/matches.png) |
+2. **Student Profile & Deterministic Eligibility Engine** (`src/lib/matching.ts`)
+   - Normalized profile schema (`degree_level`, `gpa`, `city`, `income_bracket`, `field_of_study`) validated with **Zod v4**.
+   - Deterministic **`AND` / `OR` Rule Engine** evaluating flat criteria and composite JSON rule groups.
+   - Transparent **"Why You Matched"** badges and **"What Is Missing"** numeric gap breakdowns (e.g., `gap: -0.30 GPA`).
 
-| Student Dashboard | Application Tracker |
-| --- | --- |
-| ![Student Dashboard](./docs/screenshots/dashboard.png) | ![Application Tracker](./docs/screenshots/tracker.png) |
+3. **Scholarship Catalog & Deduplicated Ingestion Pipeline** (`src/lib/ingestion.ts`)
+   - Multi-facet search & filter (`q`, `city`, `degree`, `field`, `minAmount`, `deadlineBefore`, `eligibleOnly`).
+   - Admin & Sponsor CRUD APIs with **Soft Delete (`deleted_at`)**, archive/restore workflow, and indexed catalog queries.
+   - Automated **Partner Feed Ingestion** with `(externalSource, externalId)` and SHA-256 `contentHash` deduplication + `IngestionRun` audit history.
 
----
+4. **Deadline Tracker, Queue & Multi-Channel Reminders** (`src/lib/reminders.ts`, `src/lib/queue.ts`, `src/lib/notifications.ts`)
+   - Relational join table `user_scholarships` (`UserScholarship`) tracking `Saved`, `In Progress`, `Applied`, `Submitted`, `Selected`, and `Rejected`.
+   - **Redis + BullMQ** background queue (`REDIS_URL` optional) with deterministic `node-cron` + in-process fallback for local/serverless runs.
+   - Multi-channel dispatcher supporting **Resend**, **Nodemailer SMTP**, **Server Console preview**, and persistent **In-App Notifications** (live bell dropdown in header) for `7`, `3`, and `1`-day reminder windows.
 
-## Features
-
-- **Rule-Based Eligibility Engine** (`src/lib/matching.ts`): Evaluates minimum GPA, eligible degree levels, city/nationwide residency, and household income limits. Returns `Eligible` / `Not Eligible`, a match percentage score, and an explicit list of unmet conditions.
-- **Search & Multi-Facet Filtering**: Filter scholarships by keyword, city, degree level, minimum award amount, deadline date, and eligibility status.
-- **Application Status Tracker**: Save scholarships and move them through `Not Started`, `In Progress`, `Applied`, `Selected`, and `Rejected` with private notes.
-- **Automated 7, 3 & 1 Day Reminders** (`src/lib/reminders.ts`):
-  - Local dev uses `node-cron` (`src/lib/cron.ts`) + Nodemailer (logs formatted email previews to console if `SMTP_HOST` is omitted).
-  - Production serverless uses a secret-protected **Vercel Cron** endpoint (`/api/cron/reminders`) configured in `vercel.json`.
-  - Enforces duplicate prevention via `ReminderLog` (`@@unique([userId, scholarshipId, daysBefore])`).
-- **Interactive Deadline Calendar**: Monthly grid highlighting saved and eligible deadlines with quick day inspection.
-- **Server-Enforced Free vs Pro Plans**:
-  - **Free**: Up to 5 visible matches, 5 saved scholarships, and 1 automated reminder.
-  - **Pro**: Unlimited matches, saved scholarships, and reminders.
-  - Supports **Stripe Checkout (TEST mode)** when `STRIPE_ENABLED="true"` or a local sandbox plan switch when Stripe keys are omitted.
-- **Security & Multi-User Isolation**:
-  - `bcryptjs` password hashing and `HS256` JWT stored in `httpOnly` cookies (`jose`).
-  - Sliding-window rate limiting on `/api/auth/login` and `/api/auth/signup`.
-  - Every API query scopes data strictly by `user.id` from the verified session.
-  - Dedicated `/admin` console (admin role only) for scholarship CRUD, user directory, and manual global reminder runs.
-- **Responsive UI + Dark Mode**: Mobile-friendly layout with persistent light/dark theme switching.
+5. **SaaS Billing, Quota Middleware & Analytics** (`src/lib/quota.ts`, `src/lib/analytics.ts`)
+   - Server-enforced Free vs. Pro quotas (`checkQuota()`).
+   - **Stripe Checkout & Signature-Verified Webhooks** (`/api/stripe/webhook`) plus HMAC-SHA256 local webhook verification (`/api/billing/webhook-simulate`) and Sandbox switcher (`/api/billing/demo-switch`).
+   - Built-in **Analytics & Conversion Funnel** in `/admin` tracking signups, verifications, saves, submissions, reminders, and Pro upgrades.
 
 ---
 
-## Tech Stack
-
-| Layer | Technology |
-| --- | --- |
-| **Framework** | Next.js 16 (App Router, Turbopack), React 19, TypeScript |
-| **Styling** | Tailwind CSS v4, Lucide Icons |
-| **Database & ORM** | Prisma ORM 6 — SQLite (`prisma/schema.prisma`) for local dev, PostgreSQL (`prisma/schema.postgresql.prisma`) for production |
-| **Auth & Security** | `bcryptjs`, `jose` JWT cookies, Zod v4 validation, sliding-window rate limiter |
-| **Scheduling & Email** | `node-cron` (local), Vercel Cron (`/api/cron/reminders`), Nodemailer |
-| **Payments** | Stripe (TEST mode, optional via `STRIPE_ENABLED`) |
-| **Testing** | Vitest |
-
----
-
-## Architecture
-
-```mermaid
-flowchart TD
-    U[Student / Admin Browser] --> P[Next.js Proxy Guard<br/>src/proxy.ts]
-    P --> Pages[App Router Pages & Server Components]
-    P --> API[Route Handlers /api/*]
-    Pages --> Auth[Session Auth<br/>JWT Cookie + Prisma User]
-    API --> Auth
-    API --> RateLimit[Rate Limiter<br/>Login & Signup]
-    API --> Match[Matching Engine<br/>src/lib/matching.ts]
-    API --> DB[(SQLite Local / Neon PostgreSQL)]
-    Cron[Vercel Cron / node-cron] --> Rem[Reminder Engine<br/>src/lib/reminders.ts]
-    Rem --> DB
-    Rem --> Mail[Nodemailer SMTP or Console Log]
-    API --> Stripe[Stripe Test Mode Optional]
-```
-
-### Folder Structure
-
-```text
-prisma/
-  schema.prisma              # Local SQLite Prisma schema
-  schema.postgresql.prisma   # Production PostgreSQL Prisma schema
-  seed.ts                    # Idempotent, production-safe sample seed script
-scripts/
-  prisma-generate.mjs        # Auto-selects SQLite vs PostgreSQL schema from DATABASE_URL
-src/
-  app/
-    api/                     # Auth, profile, matches, tracker, reminders, cron, billing, admin
-    admin/                   # Admin-only catalog & user console
-    calendar/                # Monthly deadline calendar
-    dashboard/               # Student stats & upcoming deadlines
-    login/ & signup/         # Auth screens with validation & quick demo fill
-    matches/                 # Search, filters & eligibility breakdown
-    pricing/                 # Free vs Pro plan comparison & checkout
-    profile/                 # Student academic & income profile form
-    tracker/                 # Saved applications & status manager
-  components/                # Reusable navbar, footer, calendar, boards, theme toggle
-  lib/
-    __tests__/               # Vitest unit tests (matching, reminders, rate limiter)
-    auth.ts                  # bcrypt + jose JWT session helpers
-    constants.ts             # Degrees, income brackets, tracker statuses, plan limits
-    cron.ts                  # Local node-cron scheduler (disabled on Vercel)
-    matching.ts              # Pure eligibility scoring engine
-    prisma.ts                # Prisma Client singleton
-    rate-limit.ts            # Sliding-window IP rate limiter
-    reminders.ts             # 7/3/1-day reminder logic & Nodemailer/console delivery
-    stripe.ts                # Optional Stripe Test Mode client
-    validation.ts            # Zod schemas
-  instrumentation.ts         # Registers local cron on Node startup
-  proxy.ts                   # Next.js 16 route guard & invalid-cookie cleanup
-```
-
----
-
-## Local Setup (VS Code)
+## Local Setup
 
 1. **Install dependencies**:
    ```bash
@@ -132,16 +53,17 @@ src/
    ```
    *(PowerShell: `Copy-Item .env.example .env`)*
 
-3. **Create local SQLite database**:
+3. **Create local SQLite database & generate Prisma Client**:
    ```bash
    npm run db:push
+   npm run db:generate
    ```
 
-4. **Seed sample scholarships & demo accounts**:
+4. **Seed workspaces, sample scholarships & demo accounts**:
    ```bash
    npm run db:seed
    ```
-   *(Non-destructive and idempotent; use `npm run db:seed:reset` locally if you ever want a clean reset.)*
+   *(Idempotent and production-safe; use `npm run db:seed:reset` locally to reset.)*
 
 5. **Run the development server**:
    ```bash
@@ -149,7 +71,7 @@ src/
    ```
    Open [http://localhost:3000](http://localhost:3000).
 
-6. **Run checks & unit tests**:
+6. **Run lint, unit tests & production build**:
    ```bash
    npm run lint
    npm test
@@ -160,33 +82,24 @@ src/
 
 ## Demo Credentials
 
-The seed script creates two ready-to-use accounts (also available as one-click fill buttons on `/login`):
+The seed script provisions 3 multi-tenant workspaces and 3 verified demo accounts (also available as quick-fill buttons on `/login`):
 
-| Role | Email | Password | Plan |
-| --- | --- | --- | --- |
-| **Demo Student** | `demo@scholarmatch.dev` | `Demo123!` | `FREE` |
-| **Admin Coordinator** | `admin@scholarmatch.dev` | `Admin123!` | `PRO` |
+| Role | Email | Password | Workspace | Plan |
+| --- | --- | --- | --- | --- |
+| **Student** | `student@meritpulse.dev` | `Demo123!` | MeritPulse Global Scholars | `FREE` |
+| **Sponsor** | `sponsor@meritpulse.dev` | `Sponsor123!` | Horizon Tech Foundation | `PRO` |
+| **Admin** | `admin@meritpulse.dev` | `Admin123!` | MeritPulse Global Scholars (All Tenants) | `PRO` |
 
-> All 25 seeded scholarships are clearly prefixed with `[SAMPLE]` and marked `isSample: true`.
+> All 25 seeded scholarships are tagged `[SAMPLE]` (`isSample: true`) and partner sync items are tagged `[PARTNER SYNC]`.
 
 ---
 
 ## Deployment
 
-See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for full step-by-step instructions for deploying to **Vercel + Neon PostgreSQL**, configuring required environment variables, switching Prisma providers via `DATABASE_URL`, and securing the `/api/cron/reminders` endpoint with `CRON_SECRET`.
+See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for deploying **MeritPulse** to **Vercel + Neon PostgreSQL**, configuring `DATABASE_URL`, `JWT_SECRET`, `REDIS_URL`, `RESEND_API_KEY`, `STRIPE_*`, and securing `/api/cron/reminders` with `CRON_SECRET`.
 
 ---
 
-## Future Scope
+## License
 
-- **WhatsApp Deadline Reminders**: Opt-in WhatsApp alerts via Twilio / Meta Cloud API alongside email notifications.
-- **Urdu & Multilingual Support**: Localized UI (`en` / `ur` with RTL support) for broader regional accessibility.
-- **AI Scholarship Assistant Chatbot**: Guided essay brainstorming and conversational eligibility Q&A.
-- **Automated Scholarship Scraping**: Scheduled ingestion pipelines with admin moderation queue for newly discovered grants.
-- **Docker Compose Setup**: One-command local container stack with PostgreSQL and MailHog for end-to-end SMTP testing.
-
----
-
-## Contributing & License
-
-Contributions are welcome—see [CONTRIBUTING.md](./CONTRIBUTING.md). Licensed under the [MIT License](./LICENSE).
+Licensed under the [MIT License](./LICENSE).

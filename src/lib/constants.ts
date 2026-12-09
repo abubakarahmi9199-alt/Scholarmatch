@@ -29,16 +29,17 @@ export function getIncomeBracketLabel(bracket: string): string {
 }
 
 export const TRACKER_STATUSES = [
-  { value: "NOT_STARTED", label: "Not Started" },
+  { value: "SAVED", label: "Saved" },
   { value: "IN_PROGRESS", label: "In Progress" },
   { value: "APPLIED", label: "Applied" },
+  { value: "SUBMITTED", label: "Submitted" },
   { value: "SELECTED", label: "Selected" },
   { value: "REJECTED", label: "Rejected" },
 ] as const;
 
 export type TrackerStatus = (typeof TRACKER_STATUSES)[number]["value"];
 
-export const USER_ROLES = ["USER", "ADMIN"] as const;
+export const USER_ROLES = ["STUDENT", "SPONSOR", "ADMIN"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const PLANS = ["FREE", "PRO"] as const;
@@ -49,11 +50,15 @@ export const PLAN_LIMITS = {
     maxVisibleMatches: 5,
     maxActiveReminders: 1,
     maxSavedScholarships: 5,
+    maxTenantScholarships: 3,
+    allowIngestionSync: false,
   },
   PRO: {
     maxVisibleMatches: Number.POSITIVE_INFINITY,
     maxActiveReminders: Number.POSITIVE_INFINITY,
     maxSavedScholarships: Number.POSITIVE_INFINITY,
+    maxTenantScholarships: Number.POSITIVE_INFINITY,
+    allowIngestionSync: true,
   },
 } as const;
 
@@ -69,3 +74,16 @@ export const SAMPLE_CITIES = [
   "San Francisco",
   "Seattle",
 ] as const;
+
+export const SAMPLE_FIELDS_OF_STUDY = [
+  "Computer Science",
+  "Engineering",
+  "STEM",
+  "Biomedical & Health",
+  "Business & Finance",
+  "Urban Planning",
+  "Environmental Science",
+  "Humanities & Media",
+] as const;
+
+export const DEFAULT_STUDENT_ORG_SLUG = "meritpulse-global";

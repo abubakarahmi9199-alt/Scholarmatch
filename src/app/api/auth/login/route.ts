@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
-import {
-  createSessionToken,
-  setSessionCookie,
-  verifyPassword,
-} from "@/lib/auth";
+import { trackEvent } from "@/lib/analytics";
+import { issueSessionForUser, verifyPassword } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validation";
 
 const LOGIN_RATE_LIMIT = {
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  maxRequests: 15,
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 20,
 };
 
 export async function POST(request: Request) {
@@ -37,7 +34,6 @@ export async function POST(request: Request) {
 
   try {
     const parsed = loginSchema.safeParse(body);
-
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid credentials" },
@@ -62,12 +58,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const token = await createSessionToken({
+    await issueSessionForUser({
       userId: user.id,
       email: user.email,
       role: user.role,
+      organizationId: user.organizationId,
     });
-    await setSessionCookie(token);
+
+    await trackEvent({
+      userId: user.id,
+      organizationId: user.organizationId,
+      eventName: "user_logged_in",
+      properties: { role: user.role },
+    });
 
     return NextResponse.json({
       user: {
@@ -76,6 +79,8 @@ export async function POST(request: Request) {
         email: user.email,
         role: user.role,
         plan: user.plan,
+        organizationId: user.organizationId,
+        emailVerified: user.emailVerified,
       },
     });
   } catch (error) {

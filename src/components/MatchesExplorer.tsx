@@ -4,17 +4,23 @@ import {
   AlertTriangle,
   Bookmark,
   BookmarkCheck,
+  Building2,
   CheckCircle2,
   Crown,
   ExternalLink,
   Filter,
   Loader2,
   Search,
+  Sparkles,
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { DEGREES, SAMPLE_CITIES } from "@/lib/constants";
+import {
+  DEGREES,
+  SAMPLE_CITIES,
+  SAMPLE_FIELDS_OF_STUDY,
+} from "@/lib/constants";
 
 interface MatchItem {
   id: string;
@@ -25,8 +31,10 @@ interface MatchItem {
   deadline: string;
   minGpa: number;
   eligibleDegrees: string;
+  eligibleFields: string;
   city: string;
   maxIncome: number | null;
+  visibility: string;
   applicationUrl: string;
   isSample: boolean;
   savedId: string | null;
@@ -35,6 +43,7 @@ interface MatchItem {
     eligible: boolean;
     statusLabel: "Eligible" | "Not Eligible";
     score: number;
+    matchedReasons: string[];
     unmetConditions: string[];
   };
 }
@@ -53,6 +62,7 @@ export function MatchesExplorer() {
   const [q, setQ] = useState("");
   const [city, setCity] = useState("all");
   const [degree, setDegree] = useState("all");
+  const [field, setField] = useState("all");
   const [minAmount, setMinAmount] = useState("");
   const [deadlineBefore, setDeadlineBefore] = useState("");
   const [eligibleOnly, setEligibleOnly] = useState(false);
@@ -71,6 +81,7 @@ export function MatchesExplorer() {
       if (q.trim()) params.set("q", q.trim());
       if (city !== "all") params.set("city", city);
       if (degree !== "all") params.set("degree", degree);
+      if (field !== "all") params.set("field", field);
       if (minAmount) params.set("minAmount", minAmount);
       if (deadlineBefore) params.set("deadlineBefore", deadlineBefore);
       if (eligibleOnly) params.set("eligibleOnly", "true");
@@ -87,7 +98,7 @@ export function MatchesExplorer() {
     } finally {
       setLoading(false);
     }
-  }, [q, city, degree, minAmount, deadlineBefore, eligibleOnly]);
+  }, [q, city, degree, field, minAmount, deadlineBefore, eligibleOnly]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -103,7 +114,7 @@ export function MatchesExplorer() {
       const res = await fetch("/api/tracker", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scholarshipId, status: "NOT_STARTED" }),
+        body: JSON.stringify({ scholarshipId, status: "SAVED" }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -137,6 +148,7 @@ export function MatchesExplorer() {
     setQ("");
     setCity("all");
     setDegree("all");
+    setField("all");
     setMinAmount("");
     setDeadlineBefore("");
     setEligibleOnly(false);
@@ -149,7 +161,7 @@ export function MatchesExplorer() {
         <div className="mb-4 flex items-center justify-between">
           <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
             <Filter className="h-4 w-4 text-blue-600" />
-            Search &amp; Eligibility Filters
+            Search &amp; Multi-Facet Eligibility Filters
           </span>
           <button
             type="button"
@@ -160,7 +172,7 @@ export function MatchesExplorer() {
           </button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <div className="relative sm:col-span-2 lg:col-span-2">
             <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-slate-400" />
             <input
@@ -196,6 +208,20 @@ export function MatchesExplorer() {
             {DEGREES.map((d) => (
               <option key={d} value={d}>
                 {d}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by field of study"
+            value={field}
+            onChange={(e) => setField(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          >
+            <option value="all">All Fields</option>
+            {SAMPLE_FIELDS_OF_STUDY.map((f) => (
+              <option key={f} value={f}>
+                {f}
               </option>
             ))}
           </select>
@@ -249,10 +275,31 @@ export function MatchesExplorer() {
         </div>
       )}
 
+      {/* Skeleton Loaders */}
       {loading && (
-        <div className="flex items-center justify-center py-16 text-slate-500">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin text-blue-600" />
-          Evaluating eligibility...
+        <div className="grid gap-4">
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="flex flex-col justify-between gap-4 lg:flex-row">
+                <div className="flex-1 space-y-3">
+                  <div className="flex gap-2">
+                    <div className="h-5 w-20 rounded-full animate-shimmer" />
+                    <div className="h-5 w-24 rounded-full animate-shimmer" />
+                  </div>
+                  <div className="h-6 w-2/3 rounded-lg animate-shimmer" />
+                  <div className="h-4 w-full rounded animate-shimmer" />
+                  <div className="h-4 w-4/5 rounded animate-shimmer" />
+                </div>
+                <div className="w-full space-y-2 lg:w-48">
+                  <div className="h-8 w-24 rounded-lg animate-shimmer lg:ml-auto" />
+                  <div className="h-10 w-full rounded-xl animate-shimmer" />
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -263,14 +310,14 @@ export function MatchesExplorer() {
       )}
 
       {!loading && data && !data.hasProfile && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-8 text-center dark:border-amber-800/60 dark:bg-amber-950/30">
+        <div className="animate-fade-up rounded-2xl border border-amber-300 bg-amber-50 p-8 text-center dark:border-amber-800/60 dark:bg-amber-950/30">
           <AlertTriangle className="mx-auto h-8 w-8 text-amber-600" />
           <h2 className="mt-3 text-lg font-bold text-slate-900 dark:text-white">
             Profile required for matching
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Add your degree, GPA, city, and income bracket first so we can score
-            every scholarship against your eligibility.
+            Add your degree, GPA, city, income bracket, and field of study first
+            so our rule engine can compute your match scores and gaps.
           </p>
           <Link
             href="/profile"
@@ -318,10 +365,10 @@ export function MatchesExplorer() {
                 return (
                   <article
                     key={item.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:border-blue-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800"
+                    className="animate-fade-up rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800"
                   >
                     <div className="flex flex-col justify-between gap-4 lg:flex-row">
-                      <div className="space-y-2">
+                      <div className="flex-1 space-y-2.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
@@ -340,6 +387,12 @@ export function MatchesExplorer() {
                           <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
                             {item.match.score}% Match
                           </span>
+                          {item.visibility === "TENANT" && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                              <Building2 className="h-3 w-3" />
+                              Workspace Exclusive
+                            </span>
+                          )}
                           {item.isSample && (
                             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
                               SAMPLE
@@ -352,7 +405,8 @@ export function MatchesExplorer() {
                         </h2>
                         <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                           {item.provider} &middot; {item.city} &middot; Degrees:{" "}
-                          {item.eligibleDegrees} &middot; Min GPA:{" "}
+                          {item.eligibleDegrees} &middot; Fields:{" "}
+                          {item.eligibleFields} &middot; Min GPA:{" "}
                           {item.minGpa.toFixed(2)} &middot; Income Cap:{" "}
                           {item.maxIncome !== null
                             ? `$${item.maxIncome.toLocaleString()}`
@@ -362,10 +416,45 @@ export function MatchesExplorer() {
                           {item.description}
                         </p>
 
+                        {/* Animated Match Progress Bar */}
+                        <div className="pt-1">
+                          <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                            <div
+                              className={`h-full rounded-full transition-all duration-700 ease-out ${
+                                item.match.eligible
+                                  ? "bg-emerald-500"
+                                  : "bg-amber-500"
+                              }`}
+                              style={{ width: `${item.match.score}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Why Matched */}
+                        {item.match.matchedReasons.length > 0 && (
+                          <div className="pt-1">
+                            <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                              <Sparkles className="h-3 w-3" />
+                              Why You Matched
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {item.match.matchedReasons.map((reason) => (
+                                <span
+                                  key={reason}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300"
+                                >
+                                  ✓ {reason}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Missing Criteria / Gap Breakdown */}
                         {item.match.unmetConditions.length > 0 && (
                           <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900/50 dark:bg-amber-950/30">
                             <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                              Unmet Conditions:
+                              What Is Missing (Eligibility Gaps):
                             </p>
                             <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-amber-700 dark:text-amber-200">
                               {item.match.unmetConditions.map((cond) => (

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { trackEvent } from "@/lib/analytics";
 import { getCurrentUser } from "@/lib/auth";
 import { PLAN_LIMITS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { checkQuota, quotaExceededResponse } from "@/lib/quota";
+import { getVisibleScholarshipsWhere } from "@/lib/tenant";
 import { saveScholarshipSchema } from "@/lib/validation";
 
 export async function GET() {
@@ -11,13 +14,13 @@ export async function GET() {
   }
 
   const [savedScholarships, reminderCount] = await Promise.all([
-    prisma.savedScholarship.findMany({
-      where: { userId: user.id },
+    prisma.userScholarship.findMany({
+      where: { userId: user.id, organizationId: user.organizationId },
       include: { scholarship: true },
       orderBy: { scholarship: { deadline: "asc" } },
     }),
     prisma.reminderLog.count({
-      where: { userId: user.id },
+      where: { userId: user.id, organizationId: user.organizationId },
     }),
   ]);
 
@@ -48,18 +51,23 @@ export async function POST(request: Request) {
     }
 
     const { scholarshipId, status, notes } = parsed.data;
-    const scholarship = await prisma.scholarship.findUnique({
-      where: { id: scholarshipId },
+
+    // Multi-tenant & soft-delete check
+    const scholarship = await prisma.scholarship.findFirst({
+      where: {
+        id: scholarshipId,
+        ...getVisibleScholarshipsWhere(user),
+      },
     });
 
     if (!scholarship) {
       return NextResponse.json(
-        { error: "Scholarship not found" },
+        { error: "Scholarship not found or outside workspace" },
         { status: 404 }
       );
     }
 
-    const existing = await prisma.savedScholarship.findUnique({
+    const existing = await prisma.userScholarship.findUnique({
       where: {
         userId_scholarshipId: {
           userId: user.id,
@@ -75,29 +83,27 @@ export async function POST(request: Request) {
       );
     }
 
-    if (user.plan !== "PRO") {
-      const savedCount = await prisma.savedScholarship.count({
-        where: { userId: user.id },
-      });
-      if (savedCount >= PLAN_LIMITS.FREE.maxSavedScholarships) {
-        return NextResponse.json(
-          {
-            error: `Free plan allows up to ${PLAN_LIMITS.FREE.maxSavedScholarships} saved scholarships. Upgrade to Pro for unlimited tracking.`,
-            code: "FREE_PLAN_LIMIT",
-          },
-          { status: 403 }
-        );
-      }
+    const quota = await checkQuota(user, "saved_scholarships");
+    if (!quota.allowed) {
+      return quotaExceededResponse(quota);
     }
 
-    const item = await prisma.savedScholarship.create({
+    const item = await prisma.userScholarship.create({
       data: {
         userId: user.id,
+        organizationId: user.organizationId,
         scholarshipId,
         status,
         notes: notes || null,
       },
       include: { scholarship: true },
+    });
+
+    await trackEvent({
+      userId: user.id,
+      organizationId: user.organizationId,
+      eventName: "scholarship_saved",
+      properties: { scholarshipId, status },
     });
 
     return NextResponse.json({ item }, { status: 201 });

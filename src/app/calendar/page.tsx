@@ -6,6 +6,7 @@ import {
 import { requireUserPage } from "@/lib/auth";
 import { evaluateMatch } from "@/lib/matching";
 import { prisma } from "@/lib/prisma";
+import { getVisibleScholarshipsWhere } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +14,13 @@ export default async function CalendarPage() {
   const user = await requireUserPage();
 
   const [savedScholarships, allScholarships] = await Promise.all([
-    prisma.savedScholarship.findMany({
-      where: { userId: user.id },
+    prisma.userScholarship.findMany({
+      where: { userId: user.id, organizationId: user.organizationId },
       include: { scholarship: true },
     }),
-    prisma.scholarship.findMany(),
+    prisma.scholarship.findMany({
+      where: getVisibleScholarshipsWhere(user),
+    }),
   ]);
 
   const savedById = new Map(

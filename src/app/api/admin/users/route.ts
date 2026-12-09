@@ -7,18 +7,26 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (user.role !== "ADMIN") {
+  if (user.role !== "ADMIN" && user.role !== "SPONSOR") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const users = await prisma.user.findMany({
+    where:
+      user.role === "ADMIN"
+        ? undefined
+        : { organizationId: user.organizationId },
     select: {
       id: true,
       name: true,
       email: true,
       role: true,
       plan: true,
+      emailVerified: true,
       createdAt: true,
+      organization: {
+        select: { id: true, name: true, slug: true, type: true },
+      },
       profile: {
         select: {
           degree: true,

@@ -13,15 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ScholarMatch — Scholarship Finder & Deadline Tracker",
+  title: "MeritPulse — Scholarship Finder & Deadline Tracker",
   description:
-    "Discover scholarships you actually qualify for, track application statuses, and receive automated deadline reminders.",
+    "Multi-tenant SaaS scholarship intelligence: deterministic eligibility matching, gap breakdowns, automated catalog sync, and 7/3/1-day deadline alerts.",
 };
 
 const themeScript = `
 (function() {
   try {
-    var saved = localStorage.getItem('scholarmatch-theme');
+    var saved = localStorage.getItem('meritpulse-theme');
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     if (saved === 'dark' || (!saved && prefersDark)) {
       document.documentElement.classList.add('dark');

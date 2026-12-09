@@ -10,12 +10,12 @@ const schemaPath = isPostgres
   : "prisma/schema.prisma";
 
 console.log(
-  `[ScholarMatch Prisma] Using ${isPostgres ? "PostgreSQL" : "SQLite"} schema (${schemaPath})`
+  `[MeritPulse Prisma] Using ${isPostgres ? "PostgreSQL" : "SQLite"} schema (${schemaPath})`
 );
 
 execSync(`npx prisma generate --schema=${schemaPath}`, { stdio: "inherit" });
 
 if (process.env.PRISMA_AUTO_PUSH === "true") {
-  console.log("[ScholarMatch Prisma] Running prisma db push...");
+  console.log("[MeritPulse Prisma] Running prisma db push...");
   execSync(`npx prisma db push --schema=${schemaPath}`, { stdio: "inherit" });
 }

@@ -133,7 +133,7 @@ export function TrackerBoard({
       : items.filter((item) => item.status === statusFilter);
 
   return (
-    <div className="space-y-6">
+    <div className="animate-fade-up space-y-6">
       {/* Reminder quota & manual check card */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
         <div className="space-y-1">
@@ -142,7 +142,7 @@ export function TrackerBoard({
             Automated Deadline Reminders (7, 3 &amp; 1 day before)
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Active on Not Started &amp; In Progress items. Reminders sent:{" "}
+            Active on Saved &amp; In Progress items. Reminders sent:{" "}
             <strong>{reminderCount}</strong>{" "}
             {maxReminders === null
               ? "(Unlimited on Pro)"
@@ -206,13 +206,14 @@ export function TrackerBoard({
         <div className="grid gap-4">
           {filteredItems.map((item) => {
             const days = daysUntilUtc(item.scholarship.deadline);
+            const isUrgent = days >= 0 && days <= 3;
             const isEditingNotes = editingNotesId === item.id;
             const isBusy = busyId === item.id;
 
             return (
               <div
                 key={item.id}
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:border-blue-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800"
               >
                 <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
                   <div className="space-y-1.5">
@@ -223,14 +224,20 @@ export function TrackerBoard({
                         </span>
                       )}
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          days <= 3
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          isUrgent
                             ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
                             : days <= 7
                               ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
                               : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                         }`}
                       >
+                        {isUrgent && (
+                          <span className="relative flex h-2 w-2">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-75" />
+                            <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-600" />
+                          </span>
+                        )}
                         {days < 0
                           ? "Past due"
                           : days === 0

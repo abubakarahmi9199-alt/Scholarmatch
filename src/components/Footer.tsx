@@ -1,4 +1,4 @@
-import { GraduationCap } from "lucide-react";
+import { Activity } from "lucide-react";
 import Link from "next/link";
 
 export function Footer() {
@@ -8,13 +8,14 @@ export function Footer() {
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-              <GraduationCap className="h-5 w-5 text-blue-600" />
-              <span>ScholarMatch</span>
+              <Activity className="h-5 w-5 text-blue-600" />
+              <span>MeritPulse</span>
             </div>
             <p className="max-w-md text-sm text-slate-600 dark:text-slate-400">
-              Scholarship Finder &amp; Deadline Tracker built with Next.js,
-              Prisma, and Tailwind CSS. Seeded listings are clearly marked as{" "}
-              <span className="font-semibold">[SAMPLE]</span> data.
+              Multi-tenant Scholarship Finder &amp; Deadline Tracker built with
+              Next.js, Prisma, BullMQ, and Tailwind CSS. Seeded listings are
+              marked <span className="font-semibold">[SAMPLE]</span> or{" "}
+              <span className="font-semibold">[PARTNER SYNC]</span>.
             </p>
           </div>
           <div className="flex flex-wrap gap-6 text-sm text-slate-600 dark:text-slate-400">
@@ -36,8 +37,8 @@ export function Footer() {
           </div>
         </div>
         <div className="mt-8 border-t border-slate-200 pt-6 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-500">
-          &copy; {new Date().getFullYear()} ScholarMatch. Portfolio SaaS
-          application.
+          &copy; {new Date().getFullYear()} MeritPulse. Multi-Tenant Scholarship
+          Intelligence SaaS.
         </div>
       </div>
     </footer>

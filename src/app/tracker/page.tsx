@@ -10,13 +10,13 @@ export default async function TrackerPage() {
   const user = await requireUserPage();
 
   const [savedScholarships, reminderCount] = await Promise.all([
-    prisma.savedScholarship.findMany({
-      where: { userId: user.id },
+    prisma.userScholarship.findMany({
+      where: { userId: user.id, organizationId: user.organizationId },
       include: { scholarship: true },
       orderBy: { scholarship: { deadline: "asc" } },
     }),
     prisma.reminderLog.count({
-      where: { userId: user.id },
+      where: { userId: user.id, organizationId: user.organizationId },
     }),
   ]);
 
@@ -44,8 +44,8 @@ export default async function TrackerPage() {
             Application Tracker
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Update statuses, keep private application notes, and stay ahead of
-            upcoming deadlines.
+            Update statuses (Saved, In Progress, Applied, Submitted), keep
+            private notes, and receive automated 7/3/1-day alerts.
           </p>
         </div>
 

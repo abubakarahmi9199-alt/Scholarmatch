@@ -14,14 +14,14 @@ interface Bucket {
 }
 
 const globalForRateLimit = globalThis as unknown as {
-  scholarMatchRateBuckets?: Map<string, Bucket>;
+  meritPulseRateBuckets?: Map<string, Bucket>;
 };
 
 const buckets =
-  globalForRateLimit.scholarMatchRateBuckets ?? new Map<string, Bucket>();
+  globalForRateLimit.meritPulseRateBuckets ?? new Map<string, Bucket>();
 
 if (process.env.NODE_ENV !== "production") {
-  globalForRateLimit.scholarMatchRateBuckets = buckets;
+  globalForRateLimit.meritPulseRateBuckets = buckets;
 }
 
 export function getClientIp(request: Request): string {

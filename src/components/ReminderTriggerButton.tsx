@@ -13,6 +13,7 @@ interface ReminderSummary {
 
 export function ReminderTriggerButton() {
   const [running, setRunning] = useState(false);
+  const [mode, setMode] = useState<string | null>(null);
   const [summary, setSummary] = useState<ReminderSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +27,8 @@ export function ReminderTriggerButton() {
         setError(data.error || "Failed to run reminders");
         return;
       }
-      setSummary(data.summary);
+      setMode(data.mode || "IN_PROCESS_FALLBACK");
+      setSummary(data.summary ?? null);
     } catch {
       setError("Network error while checking reminders");
     } finally {
@@ -47,7 +49,7 @@ export function ReminderTriggerButton() {
         ) : (
           <BellRing className="h-4 w-4 text-blue-600" />
         )}
-        {running ? "Checking reminders..." : "Check Deadline Reminders Now"}
+        {running ? "Dispatching..." : "Check Deadline Reminders Now"}
       </button>
 
       {error && (
@@ -56,8 +58,15 @@ export function ReminderTriggerButton() {
         </p>
       )}
 
-      {summary && (
+      {mode === "BULLMQ_REDIS" && !summary && (
         <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs text-slate-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-slate-300">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+          <p>Reminder job queued via Redis + BullMQ worker.</p>
+        </div>
+      )}
+
+      {summary && (
+        <div className="animate-fade-up flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs text-slate-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-slate-300">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
           <div>
             <p className="font-semibold">

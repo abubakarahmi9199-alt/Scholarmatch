@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, GraduationCap, Loader2 } from "lucide-react";
+import { Activity, AlertCircle, Building2, GraduationCap, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,7 +8,9 @@ import { ThemeToggle } from "./ThemeToggle";
 
 export function SignupForm() {
   const router = useRouter();
+  const [role, setRole] = useState<"STUDENT" | "SPONSOR">("STUDENT");
   const [name, setName] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,20 +24,34 @@ export function SignupForm() {
       setError("Password must be at least 8 characters.");
       return;
     }
+    if (role === "SPONSOR" && organizationName.trim().length < 2) {
+      setError("Organization name is required for Sponsor workspaces.");
+      return;
+    }
 
     setLoading(true);
     try {
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          role,
+          organizationName: role === "SPONSOR" ? organizationName : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Unable to create account");
         return;
       }
-      router.push("/profile");
+
+      const verifyUrl = data.devOtpPreview
+        ? `/verify-email?otp=${encodeURIComponent(data.devOtpPreview)}`
+        : "/verify-email";
+      router.push(verifyUrl);
       router.refresh();
     } catch {
       setError("Network error while signing up");
@@ -50,15 +66,15 @@ export function SignupForm() {
         <ThemeToggle />
       </div>
 
-      <div className="mx-auto w-full max-w-md">
+      <div className="animate-fade-up mx-auto w-full max-w-md">
         <Link
           href="/"
           className="mb-8 flex items-center justify-center gap-2.5 text-xl font-bold text-slate-900 dark:text-white"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
-            <GraduationCap className="h-6 w-6" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
+            <Activity className="h-6 w-6" />
           </span>
-          <span>ScholarMatch</span>
+          <span>MeritPulse</span>
         </Link>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -66,7 +82,7 @@ export function SignupForm() {
             Create your account
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Start matching with scholarships tailored to your profile.
+            Join MeritPulse as a Student or Sponsor Organization.
           </p>
 
           {error && (
@@ -77,6 +93,38 @@ export function SignupForm() {
           )}
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <div>
+              <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Account Type
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRole("STUDENT")}
+                  className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                    role === "STUDENT"
+                      ? "border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300"
+                      : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <GraduationCap className="h-4 w-4" />
+                  Student
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRole("SPONSOR")}
+                  className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                    role === "SPONSOR"
+                      ? "border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300"
+                      : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <Building2 className="h-4 w-4" />
+                  Sponsor / Org
+                </button>
+              </div>
+            </div>
+
             <div>
               <label
                 htmlFor="name"
@@ -95,6 +143,27 @@ export function SignupForm() {
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
+
+            {role === "SPONSOR" && (
+              <div>
+                <label
+                  htmlFor="organizationName"
+                  className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Organization / Foundation Name
+                </label>
+                <input
+                  id="organizationName"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={organizationName}
+                  onChange={(e) => setOrganizationName(e.target.value)}
+                  placeholder="Acme STEM Foundation"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </div>
+            )}
 
             <div>
               <label
@@ -139,7 +208,7 @@ export function SignupForm() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {loading ? "Creating account..." : "Create Free Account"}
+              {loading ? "Creating workspace..." : "Create Free Account"}
             </button>
           </form>
 

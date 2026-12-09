@@ -1,8 +1,11 @@
 import cron from "node-cron";
+import { DEFAULT_STUDENT_ORG_SLUG } from "./constants";
+import { runCatalogIngestion } from "./ingestion";
+import { prisma } from "./prisma";
 import { runDailyReminders } from "./reminders";
 
 const globalForCron = globalThis as unknown as {
-  scholarMatchReminderCronStarted?: boolean;
+  meritPulseCronStarted?: boolean;
 };
 
 export function startReminderCron(): void {
@@ -13,27 +16,48 @@ export function startReminderCron(): void {
     return;
   }
 
-  if (globalForCron.scholarMatchReminderCronStarted) {
+  if (globalForCron.meritPulseCronStarted) {
     return;
   }
 
-  const schedule = process.env.REMINDER_CRON_SCHEDULE || "0 8 * * *";
-  if (!cron.validate(schedule)) {
-    console.warn(`[ScholarMatch Cron] Invalid schedule "${schedule}", skipping.`);
-    return;
+  const reminderSchedule = process.env.REMINDER_CRON_SCHEDULE || "0 8 * * *";
+  if (cron.validate(reminderSchedule)) {
+    cron.schedule(reminderSchedule, async () => {
+      try {
+        const result = await runDailyReminders();
+        console.info(
+          `[MeritPulse Cron] Reminder run complete: checked=${result.checkedCount}, sent=${result.sentCount}, skippedDuplicate=${result.skippedDuplicateCount}`
+        );
+      } catch (error) {
+        console.error("[MeritPulse Cron] Reminder job failed:", error);
+      }
+    });
+    console.info(
+      `[MeritPulse Cron] Scheduled daily deadline reminders (${reminderSchedule})`
+    );
   }
 
-  cron.schedule(schedule, async () => {
-    try {
-      const result = await runDailyReminders();
-      console.info(
-        `[ScholarMatch Cron] Daily reminder run complete: checked=${result.checkedCount}, sent=${result.sentCount}, skippedDuplicate=${result.skippedDuplicateCount}, skippedPlanLimit=${result.skippedPlanLimitCount}`
-      );
-    } catch (error) {
-      console.error("[ScholarMatch Cron] Reminder job failed:", error);
-    }
-  });
+  const ingestionSchedule = process.env.INGESTION_CRON_SCHEDULE || "0 */6 * * *";
+  if (cron.validate(ingestionSchedule)) {
+    cron.schedule(ingestionSchedule, async () => {
+      try {
+        const defaultOrg = await prisma.organization.findUnique({
+          where: { slug: DEFAULT_STUDENT_ORG_SLUG },
+          select: { id: true },
+        });
+        if (!defaultOrg) return;
+        const result = await runCatalogIngestion({
+          organizationId: defaultOrg.id,
+          sourceName: "partner-grants-feed",
+        });
+        console.info(
+          `[MeritPulse Cron] Ingestion sync complete: created=${result.createdCount}, updated=${result.updatedCount}, skipped=${result.skippedDuplicateCount}`
+        );
+      } catch (error) {
+        console.error("[MeritPulse Cron] Ingestion job failed:", error);
+      }
+    });
+  }
 
-  globalForCron.scholarMatchReminderCronStarted = true;
-  console.info(`[ScholarMatch Cron] Scheduled daily deadline reminders (${schedule})`);
+  globalForCron.meritPulseCronStarted = true;
 }

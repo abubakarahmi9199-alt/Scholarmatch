@@ -3,7 +3,7 @@
 import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
-const THEME_EVENT = "scholarmatch-theme-change";
+const THEME_EVENT = "meritpulse-theme-change";
 
 function subscribe(callback: () => void) {
   window.addEventListener(THEME_EVENT, callback);
@@ -32,7 +32,7 @@ export function ThemeToggle() {
   const toggle = () => {
     const next = !document.documentElement.classList.contains("dark");
     document.documentElement.classList.toggle("dark", next);
-    localStorage.setItem("scholarmatch-theme", next ? "dark" : "light");
+    localStorage.setItem("meritpulse-theme", next ? "dark" : "light");
     window.dispatchEvent(new Event(THEME_EVENT));
   };
 

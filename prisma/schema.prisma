@@ -1,5 +1,5 @@
-// Prisma schema compatible with SQLite (local dev) and PostgreSQL (production).
-// To switch to PostgreSQL for production, change provider = "postgresql" and update DATABASE_URL.
+// Prisma schema for MeritPulse (SQLite local dev).
+// Production PostgreSQL schema lives in prisma/schema.postgresql.prisma.
 
 generator client {
   provider = "prisma-client-js"
@@ -10,79 +10,226 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Organization {
+  id              String            @id @default(cuid())
+  name            String
+  slug            String            @unique
+  type            String            @default("UNIVERSITY") // "UNIVERSITY" | "SPONSOR" | "PLATFORM"
+  plan            String            @default("FREE") // "FREE" | "PRO" | "ENTERPRISE"
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  users           User[]
+  profiles        Profile[]
+  scholarships    Scholarship[]
+  savedItems      UserScholarship[]
+  reminderLogs    ReminderLog[]
+  notifications   Notification[]
+  ingestionRuns   IngestionRun[]
+  analyticsEvents AnalyticsEvent[]
+  billingEvents   BillingEvent[]
+}
+
 model User {
-  id                   String             @id @default(cuid())
+  id                   String              @id @default(cuid())
   name                 String
-  email                String             @unique
+  email                String              @unique
   passwordHash         String
-  role                 String             @default("USER") // "USER" | "ADMIN"
-  plan                 String             @default("FREE") // "FREE" | "PRO"
+  role                 String              @default("STUDENT") // "STUDENT" | "SPONSOR" | "ADMIN"
+  plan                 String              @default("FREE") // "FREE" | "PRO"
+  organizationId       String
+  emailVerified        Boolean             @default(false)
+  emailVerifiedAt      DateTime?
   stripeCustomerId     String?
   stripeSubscriptionId String?
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  organization         Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   profile              Profile?
-  savedScholarships    SavedScholarship[]
+  savedScholarships    UserScholarship[]
   reminderLogs         ReminderLog[]
+  verificationTokens   VerificationToken[]
+  refreshTokens        RefreshToken[]
+  notifications        Notification[]
+  analyticsEvents      AnalyticsEvent[]
+  billingEvents        BillingEvent[]
+
+  @@index([organizationId, role])
+}
+
+model VerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  email     String
+  code      String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, code])
+  @@index([userId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Profile {
-  id             String   @id @default(cuid())
-  userId         String   @unique
-  degree         String
+  id             String       @id @default(cuid())
+  userId         String       @unique
+  organizationId String
+  degree         String       @map("degree_level")
   gpa            Float
   city           String
-  incomeBracket  String   // "UNDER_30K" | "30K_60K" | "60K_100K" | "100K_150K" | "OVER_150K"
-  maxIncomeValue Int      // Numeric upper bound derived from incomeBracket for matching
-  fieldOfStudy   String?
-  updatedAt      DateTime @updatedAt
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeBracket  String       @map("income_bracket") // "UNDER_30K" | "30K_60K" | "60K_100K" | "100K_150K" | "OVER_150K"
+  maxIncomeValue Int          @map("max_income_value")
+  fieldOfStudy   String?      @map("field_of_study")
+  updatedAt      DateTime     @updatedAt
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
 }
 
 model Scholarship {
-  id              String             @id @default(cuid())
-  title           String
-  provider        String
-  description     String
-  amount          Int
-  deadline        DateTime
-  minGpa          Float
-  eligibleDegrees String             // Comma-separated list, e.g. "Bachelors,Masters"
-  city            String             // Specific city or "Nationwide"
-  maxIncome       Int?               // Null means no household income cap
-  applicationUrl  String
-  isSample        Boolean            @default(true)
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-  savedBy         SavedScholarship[]
-  reminderLogs    ReminderLog[]
+  id               String            @id @default(cuid())
+  organizationId   String?
+  visibility       String            @default("PUBLIC") // "PUBLIC" | "TENANT"
+  title            String
+  provider         String
+  description      String
+  amount           Int
+  deadline         DateTime
+  minGpa           Float
+  eligibleDegrees  String // Comma-separated list, e.g. "Bachelors,Masters"
+  eligibleFields   String            @default("All") // Comma-separated fields or "All"
+  city             String // Specific city or "Nationwide"
+  maxIncome        Int? // Null means no household income cap
+  eligibilityRules String? // Optional JSON AND/OR rule tree
+  applicationUrl   String
+  isSample         Boolean           @default(true)
+  status           String            @default("ACTIVE") // "ACTIVE" | "ARCHIVED"
+  deletedAt        DateTime?         @map("deleted_at")
+  externalSource   String?
+  externalId       String?
+  contentHash      String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  organization     Organization?     @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  savedBy          UserScholarship[]
+  reminderLogs     ReminderLog[]
+
+  @@unique([externalSource, externalId])
+  @@index([deletedAt, deadline])
+  @@index([organizationId, deletedAt])
+  @@index([city, minGpa])
 }
 
-model SavedScholarship {
-  id            String      @id @default(cuid())
-  userId        String
-  scholarshipId String
-  status        String      @default("NOT_STARTED") // "NOT_STARTED" | "IN_PROGRESS" | "APPLIED" | "SELECTED" | "REJECTED"
-  notes         String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+model UserScholarship {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  scholarshipId  String
+  status         String       @default("SAVED") // "SAVED" | "IN_PROGRESS" | "APPLIED" | "SUBMITTED" | "SELECTED" | "REJECTED"
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  scholarship    Scholarship  @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
 
   @@unique([userId, scholarshipId])
-  @@index([userId])
+  @@index([userId, organizationId])
+  @@index([scholarshipId])
+  @@index([status])
+  @@map("user_scholarships")
 }
 
 model ReminderLog {
-  id            String      @id @default(cuid())
-  userId        String
-  scholarshipId String
-  daysBefore    Int         // 7 | 3 | 1
-  channel       String      @default("CONSOLE") // "EMAIL" | "CONSOLE"
-  sentAt        DateTime    @default(now())
-  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  scholarshipId  String
+  daysBefore     Int // 7 | 3 | 1
+  channel        String       @default("CONSOLE") // "RESEND" | "EMAIL" | "IN_APP" | "CONSOLE"
+  sentAt         DateTime     @default(now())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  scholarship    Scholarship  @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
 
   @@unique([userId, scholarshipId, daysBefore])
-  @@index([userId])
+  @@index([userId, organizationId])
+}
+
+model Notification {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  type           String // "REMINDER" | "VERIFICATION" | "BILLING" | "SYSTEM"
+  title          String
+  message        String
+  link           String?
+  channel        String       @default("IN_APP")
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model IngestionRun {
+  id                    String       @id @default(cuid())
+  organizationId        String
+  sourceName            String
+  status                String // "COMPLETED" | "FAILED"
+  fetchedCount          Int          @default(0)
+  createdCount          Int          @default(0)
+  updatedCount          Int          @default(0)
+  skippedDuplicateCount Int          @default(0)
+  errorMessage          String?
+  startedAt             DateTime     @default(now())
+  finishedAt            DateTime?
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, startedAt])
+}
+
+model AnalyticsEvent {
+  id             String        @id @default(cuid())
+  userId         String?
+  organizationId String?
+  eventName      String
+  properties     String?
+  createdAt      DateTime      @default(now())
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, eventName, createdAt])
+  @@index([eventName, createdAt])
+}
+
+model BillingEvent {
+  id              String        @id @default(cuid())
+  userId          String?
+  organizationId  String?
+  provider        String // "STRIPE" | "LOCAL_HMAC" | "SANDBOX"
+  externalEventId String        @unique
+  eventType       String
+  status          String        @default("PROCESSED")
+  payload         String?
+  createdAt       DateTime      @default(now())
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization    Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
 }

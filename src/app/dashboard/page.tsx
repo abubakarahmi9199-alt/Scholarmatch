@@ -3,10 +3,12 @@ import {
   Award,
   BellRing,
   BookmarkCheck,
+  Building2,
   CalendarClock,
   CheckCircle2,
   Compass,
   Crown,
+  MailWarning,
   Send,
   UserCircle,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import { PLAN_LIMITS, TRACKER_STATUSES } from "@/lib/constants";
 import { evaluateScholarshipsForProfile } from "@/lib/matching";
 import { prisma } from "@/lib/prisma";
 import { getDaysUntilDeadline } from "@/lib/reminders";
+import { getVisibleScholarshipsWhere } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -26,13 +29,18 @@ export default async function DashboardPage() {
 
   const [allScholarships, savedScholarships, reminderCount] = await Promise.all(
     [
-      prisma.scholarship.findMany({ orderBy: { deadline: "asc" } }),
-      prisma.savedScholarship.findMany({
-        where: { userId: user.id },
+      prisma.scholarship.findMany({
+        where: getVisibleScholarshipsWhere(user),
+        orderBy: { deadline: "asc" },
+      }),
+      prisma.userScholarship.findMany({
+        where: { userId: user.id, organizationId: user.organizationId },
         include: { scholarship: true },
         orderBy: { scholarship: { deadline: "asc" } },
       }),
-      prisma.reminderLog.count({ where: { userId: user.id } }),
+      prisma.reminderLog.count({
+        where: { userId: user.id, organizationId: user.organizationId },
+      }),
     ]
   );
 
@@ -42,7 +50,10 @@ export default async function DashboardPage() {
   const eligibleMatches = evaluated.filter((s) => s.match.eligible);
 
   const appliedCount = savedScholarships.filter(
-    (s) => s.status === "APPLIED" || s.status === "SELECTED"
+    (s) =>
+      s.status === "APPLIED" ||
+      s.status === "SUBMITTED" ||
+      s.status === "SELECTED"
   ).length;
 
   const upcomingSaved = savedScholarships.filter((s) => {
@@ -56,15 +67,23 @@ export default async function DashboardPage() {
 
   return (
     <AppShell user={user}>
-      <div className="space-y-8">
+      <div className="animate-fade-up space-y-8">
         {/* Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
+            <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+              <Building2 className="h-3.5 w-3.5 text-blue-600" />
+              <span>{user.organization.name}</span>
+              <span className="text-slate-400">&middot;</span>
+              <span className="font-semibold text-blue-600 dark:text-blue-400">
+                {user.role}
+              </span>
+            </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
               Welcome back, {user.name}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Here is your scholarship match &amp; deadline overview.
+              Here is your scholarship eligibility &amp; deadline overview.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -85,16 +104,41 @@ export default async function DashboardPage() {
           </div>
         </div>
 
+        {/* Email verification prompt */}
+        {!user.emailVerified && (
+          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-blue-300 bg-blue-50 p-5 sm:flex-row sm:items-center dark:border-blue-800/60 dark:bg-blue-950/30">
+            <div className="flex items-start gap-3">
+              <MailWarning className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Verify your email address
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Confirm your 6-digit OTP code so deadline alerts deliver
+                  reliably to {user.email}.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/verify-email"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
+            >
+              Verify Email
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        )}
+
         {/* Missing profile banner */}
-        {!user.profile && (
+        {!user.profile && user.role === "STUDENT" && (
           <div className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50 p-6 sm:flex-row sm:items-center dark:border-amber-800/60 dark:bg-amber-950/30">
             <div>
               <h2 className="text-base font-bold text-amber-900 dark:text-amber-200">
                 Complete your student profile to unlock eligibility matching
               </h2>
               <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">
-                Add your degree, GPA, city, and income bracket so ScholarMatch
-                can calculate your match scores.
+                Add your degree, GPA, city, income bracket, and field of study
+                so MeritPulse can calculate your match scores and gaps.
               </p>
             </div>
             <Link
@@ -114,7 +158,7 @@ export default async function DashboardPage() {
               label: "Eligible Matches",
               value: user.profile ? eligibleMatches.length : "—",
               sub: user.profile
-                ? `Out of ${allScholarships.length} scholarships`
+                ? `Out of ${allScholarships.length} active scholarships`
                 : "Profile required",
               icon: Award,
               color:
@@ -132,9 +176,9 @@ export default async function DashboardPage() {
                 "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400",
             },
             {
-              label: "Applied / Selected",
+              label: "Applied / Submitted",
               value: appliedCount,
-              sub: "Submitted applications",
+              sub: "Completed submissions",
               icon: Send,
               color:
                 "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400",
@@ -152,7 +196,7 @@ export default async function DashboardPage() {
             return (
               <div
                 key={stat.label}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-slate-600 dark:text-slate-400">
@@ -204,6 +248,7 @@ export default async function DashboardPage() {
               <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
                 {savedScholarships.slice(0, 5).map((item) => {
                   const days = getDaysUntilDeadline(item.scholarship.deadline);
+                  const isUrgent = days >= 0 && days <= 3;
                   return (
                     <div
                       key={item.id}
@@ -230,14 +275,20 @@ export default async function DashboardPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            days <= 3
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            isUrgent
                               ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
                               : days <= 7
                                 ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
                                 : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                           }`}
                         >
+                          {isUrgent && (
+                            <span className="relative flex h-2 w-2">
+                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-75" />
+                              <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-600" />
+                            </span>
+                          )}
                           {days < 0
                             ? "Past due"
                             : days === 0

@@ -1,5 +1,6 @@
-import nodemailer from "nodemailer";
+import { trackEvent } from "./analytics";
 import { PLAN_LIMITS, REMINDER_WINDOWS } from "./constants";
+import { createInAppNotification, dispatchEmail } from "./notifications";
 import { prisma } from "./prisma";
 
 export type ReminderWindow = (typeof REMINDER_WINDOWS)[number];
@@ -21,7 +22,7 @@ export interface ReminderRunSummary {
     email: string;
     scholarshipTitle: string;
     daysBefore: number;
-    channel: "EMAIL" | "CONSOLE";
+    channel: "RESEND" | "EMAIL" | "CONSOLE";
     status: "SENT" | "SKIPPED_DUPLICATE" | "SKIPPED_PLAN_LIMIT";
   }>;
 }
@@ -93,7 +94,7 @@ export function buildReminderEmailContent(params: {
     timeZone: "UTC",
   });
   const dayWord = params.daysBefore === 1 ? "day" : "days";
-  const subject = `[ScholarMatch Reminder] ${params.scholarshipTitle} due in ${params.daysBefore} ${dayWord}`;
+  const subject = `[MeritPulse Reminder] ${params.scholarshipTitle} due in ${params.daysBefore} ${dayWord}`;
   const text = [
     `Hi ${params.studentName},`,
     "",
@@ -101,70 +102,37 @@ export function buildReminderEmailContent(params: {
     `Award Amount: $${params.amount.toLocaleString()}`,
     `Apply / Details: ${params.applicationUrl}`,
     "",
-    "Update your progress in your ScholarMatch Tracker.",
-    "— ScholarMatch",
+    "Update your progress in your MeritPulse Tracker.",
+    "— MeritPulse",
   ].join("\n");
 
   const html = `
     <div style="font-family: sans-serif; max-width: 560px; margin: 0 auto; color: #111827;">
-      <h2 style="color: #2563eb;">Deadline Reminder (${params.daysBefore} ${dayWord} left)</h2>
+      <h2 style="color: #2563eb;">MeritPulse Deadline Reminder (${params.daysBefore} ${dayWord} left)</h2>
       <p>Hi ${params.studentName},</p>
       <p>Your saved scholarship <strong>${params.scholarshipTitle}</strong> from ${params.provider} is due on <strong>${formattedDeadline}</strong>.</p>
       <p><strong>Award Amount:</strong> $${params.amount.toLocaleString()}</p>
       <p><a href="${params.applicationUrl}" style="display: inline-block; padding: 10px 16px; background: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px;">View Application</a></p>
-      <p style="font-size: 12px; color: #6b7280;">Sent by ScholarMatch Deadline Tracker</p>
+      <p style="font-size: 12px; color: #6b7280;">Sent by MeritPulse Deadline Tracker</p>
     </div>
   `;
 
   return { subject, text, html };
 }
 
-async function deliverEmail(params: {
-  to: string;
-  subject: string;
-  text: string;
-  html: string;
-}): Promise<"EMAIL" | "CONSOLE"> {
-  const smtpHost = process.env.SMTP_HOST?.trim();
-  if (!smtpHost) {
-    console.info(
-      `[ScholarMatch Reminder][CONSOLE EMAIL]\nTo: ${params.to}\nSubject: ${params.subject}\n${params.text}\n---`
-    );
-    return "CONSOLE";
-  }
-
-  const transporter = nodemailer.createTransport({
-    host: smtpHost,
-    port: Number(process.env.SMTP_PORT || "587"),
-    secure: Number(process.env.SMTP_PORT || "587") === 465,
-    auth: process.env.SMTP_USER
-      ? {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS || "",
-        }
-      : undefined,
-  });
-
-  await transporter.sendMail({
-    from: process.env.SMTP_FROM || "ScholarMatch <no-reply@scholarmatch.local>",
-    to: params.to,
-    subject: params.subject,
-    text: params.text,
-    html: params.html,
-  });
-
-  return "EMAIL";
-}
-
 export async function runDailyReminders(
   now: Date = new Date(),
   userIdFilter?: string
 ): Promise<ReminderRunSummary> {
-  const activeSaves = await prisma.savedScholarship.findMany({
+  const activeSaves = await prisma.userScholarship.findMany({
     where: {
       ...(userIdFilter ? { userId: userIdFilter } : {}),
       status: {
-        in: ["NOT_STARTED", "IN_PROGRESS"],
+        in: ["SAVED", "IN_PROGRESS"],
+      },
+      scholarship: {
+        deletedAt: null,
+        status: "ACTIVE",
       },
     },
     include: {
@@ -174,6 +142,7 @@ export async function runDailyReminders(
           name: true,
           email: true,
           plan: true,
+          organizationId: true,
         },
       },
       scholarship: true,
@@ -258,7 +227,7 @@ export async function runDailyReminders(
       applicationUrl: saved.scholarship.applicationUrl,
     });
 
-    const channel = await deliverEmail({
+    const channel = await dispatchEmail({
       to: saved.user.email,
       ...emailContent,
     });
@@ -267,6 +236,29 @@ export async function runDailyReminders(
       await prisma.reminderLog.create({
         data: {
           userId: saved.userId,
+          organizationId: saved.user.organizationId,
+          scholarshipId: saved.scholarshipId,
+          daysBefore: window,
+          channel,
+        },
+      });
+
+      const dayWord = window === 1 ? "day" : "days";
+      await createInAppNotification({
+        userId: saved.userId,
+        organizationId: saved.user.organizationId,
+        type: "REMINDER",
+        title: `${window} ${dayWord} left: ${saved.scholarship.title}`,
+        message: `Award $${saved.scholarship.amount.toLocaleString()} from ${saved.scholarship.provider} is due soon.`,
+        link: "/tracker",
+        channel,
+      });
+
+      await trackEvent({
+        userId: saved.userId,
+        organizationId: saved.user.organizationId,
+        eventName: "reminder_dispatched",
+        properties: {
           scholarshipId: saved.scholarshipId,
           daysBefore: window,
           channel,
@@ -289,7 +281,6 @@ export async function runDailyReminders(
         status: "SENT",
       });
     } catch {
-      // Unique constraint guard in case of concurrent cron invocation
       summary.skippedDuplicateCount += 1;
     }
   }

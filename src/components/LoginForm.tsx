@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, GraduationCap, Loader2 } from "lucide-react";
+import { Activity, AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -37,7 +37,11 @@ export function LoginForm() {
         setError(data.error || "Invalid email or password");
         return;
       }
-      router.push(nextPath);
+      const target =
+        data.user?.role === "SPONSOR" && nextPath === "/dashboard"
+          ? "/admin"
+          : nextPath;
+      router.push(target);
       router.refresh();
     } catch {
       setError("Network error while logging in");
@@ -46,12 +50,15 @@ export function LoginForm() {
     }
   };
 
-  const fillDemo = (role: "student" | "admin") => {
+  const fillDemo = (role: "student" | "sponsor" | "admin") => {
     if (role === "student") {
-      setEmail("demo@scholarmatch.dev");
+      setEmail("student@meritpulse.dev");
       setPassword("Demo123!");
+    } else if (role === "sponsor") {
+      setEmail("sponsor@meritpulse.dev");
+      setPassword("Sponsor123!");
     } else {
-      setEmail("admin@scholarmatch.dev");
+      setEmail("admin@meritpulse.dev");
       setPassword("Admin123!");
     }
   };
@@ -62,15 +69,15 @@ export function LoginForm() {
         <ThemeToggle />
       </div>
 
-      <div className="mx-auto w-full max-w-md">
+      <div className="animate-fade-up mx-auto w-full max-w-md">
         <Link
           href="/"
           className="mb-8 flex items-center justify-center gap-2.5 text-xl font-bold text-slate-900 dark:text-white"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
-            <GraduationCap className="h-6 w-6" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
+            <Activity className="h-6 w-6" />
           </span>
-          <span>ScholarMatch</span>
+          <span>MeritPulse</span>
         </Link>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -78,7 +85,7 @@ export function LoginForm() {
             Welcome back
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Log in to view your matched scholarships and deadlines.
+            Log in to your MeritPulse workspace.
           </p>
 
           {sessionExpired && !error && (
@@ -144,22 +151,29 @@ export function LoginForm() {
 
           <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Quick Demo Credentials
+              Quick Demo Role Credentials
             </p>
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => fillDemo("student")}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                Fill Demo Student
+                Student
+              </button>
+              <button
+                type="button"
+                onClick={() => fillDemo("sponsor")}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Sponsor
               </button>
               <button
                 type="button"
                 onClick={() => fillDemo("admin")}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                Fill Demo Admin
+                Admin
               </button>
             </div>
           </div>

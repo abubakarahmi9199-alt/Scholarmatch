@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Crown, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, Crown, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -54,7 +54,9 @@ export function PricingClient({
         setError(data.error || "Failed to switch plan");
         return;
       }
-      setNotice(`Plan updated to ${targetPlan}! Server limits refreshed.`);
+      setNotice(
+        `Plan updated to ${targetPlan}! BillingEvent recorded (HMAC sig: ${data.webhookSignaturePreview}...).`
+      );
       router.refresh();
     } catch {
       setError("Network error while updating plan");
@@ -64,20 +66,24 @@ export function PricingClient({
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="animate-fade-up mx-auto max-w-5xl space-y-8">
       <div className="text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
           <Sparkles className="h-3.5 w-3.5" />
-          Free vs Pro Plan
+          Feature Gating &amp; Quota Billing
         </span>
         <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
-          Invest in your scholarship pipeline
+          Invest in your MeritPulse pipeline
         </h1>
         <p className="mt-2 text-base text-slate-600 dark:text-slate-400">
-          Plan limits are strictly enforced on the server.{" "}
+          Quotas are strictly enforced on the server via{" "}
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
+            checkQuota()
+          </code>
+          .{" "}
           {stripeEnabled
             ? "Stripe Test Mode is active."
-            : "Running without Stripe keys (STRIPE_ENABLED=false) — use the Local Sandbox toggle below to test both plans."}
+            : "Running in Local Sandbox mode (STRIPE_ENABLED=false) with verified BillingEvent audit logs."}
         </p>
       </div>
 
@@ -88,8 +94,9 @@ export function PricingClient({
       )}
 
       {notice && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          {notice}
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
         </div>
       )}
 
@@ -108,7 +115,7 @@ export function PricingClient({
               )}
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Explore eligibility matching and track your top pick.
+              Explore eligibility matching and track your starter pipeline.
             </p>
             <p className="mt-6 text-4xl font-extrabold text-slate-900 dark:text-white">
               $0
@@ -124,7 +131,7 @@ export function PricingClient({
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                1 automated deadline email reminder
+                1 automated deadline email &amp; in-app reminder
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
@@ -132,7 +139,7 @@ export function PricingClient({
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                Deadline Calendar view
+                Up to 3 active Sponsor listings
               </li>
             </ul>
           </div>
@@ -181,7 +188,7 @@ export function PricingClient({
               )}
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Unlimited matching, tracking, and multi-stage deadline alerts.
+              Unlimited matching, tracking, ingestion sync, and deadline alerts.
             </p>
             <p className="mt-6 text-4xl font-extrabold text-slate-900 dark:text-white">
               $9
@@ -193,11 +200,11 @@ export function PricingClient({
             <ul className="mt-6 space-y-3 text-sm text-slate-700 dark:text-slate-300">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-blue-600" />
-                Unlimited scholarship matches &amp; full search
+                Unlimited scholarship matches &amp; multi-facet search
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-blue-600" />
-                Unlimited 7, 3 &amp; 1 day email reminders
+                Unlimited 7, 3 &amp; 1 day email &amp; in-app reminders
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-blue-600" />
@@ -205,7 +212,7 @@ export function PricingClient({
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-blue-600" />
-                Priority calendar &amp; full eligibility breakdown
+                Unlimited Sponsor listings &amp; partner feed ingestion
               </li>
             </ul>
           </div>

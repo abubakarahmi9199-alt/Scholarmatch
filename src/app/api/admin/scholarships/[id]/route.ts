@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { trackEvent } from "@/lib/analytics";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { canManageScholarship } from "@/lib/tenant";
 import { scholarshipAdminSchema } from "@/lib/validation";
 
 export async function PATCH(
@@ -11,13 +13,28 @@ export async function PATCH(
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (user.role !== "ADMIN") {
+  if (user.role !== "ADMIN" && user.role !== "SPONSOR") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { id } = await context.params;
 
   try {
+    const existing = await prisma.scholarship.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Scholarship not found" },
+        { status: 404 }
+      );
+    }
+
+    if (!canManageScholarship(user, existing.organizationId)) {
+      return NextResponse.json(
+        { error: "Forbidden: cross-tenant modification denied" },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const parsed = scholarshipAdminSchema.safeParse(body);
     if (!parsed.success) {
@@ -38,14 +55,6 @@ export async function PATCH(
       );
     }
 
-    const existing = await prisma.scholarship.findUnique({ where: { id } });
-    if (!existing) {
-      return NextResponse.json(
-        { error: "Scholarship not found" },
-        { status: 404 }
-      );
-    }
-
     const scholarship = await prisma.scholarship.update({
       where: { id },
       data: {
@@ -56,10 +65,19 @@ export async function PATCH(
         deadline: deadlineDate,
         minGpa: parsed.data.minGpa,
         eligibleDegrees: parsed.data.eligibleDegrees,
+        eligibleFields: parsed.data.eligibleFields ?? existing.eligibleFields,
         city: parsed.data.city,
         maxIncome: parsed.data.maxIncome,
+        visibility: parsed.data.visibility ?? existing.visibility,
+        eligibilityRules:
+          parsed.data.eligibilityRules !== undefined
+            ? parsed.data.eligibilityRules
+            : existing.eligibilityRules,
         applicationUrl: parsed.data.applicationUrl,
         isSample: parsed.data.isSample ?? existing.isSample,
+      },
+      include: {
+        organization: { select: { id: true, name: true, slug: true } },
       },
     });
 
@@ -73,6 +91,9 @@ export async function PATCH(
   }
 }
 
+/**
+ * Soft-deletes (archives) a scholarship by setting deletedAt and status = "ARCHIVED".
+ */
 export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
@@ -81,7 +102,7 @@ export async function DELETE(
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (user.role !== "ADMIN") {
+  if (user.role !== "ADMIN" && user.role !== "SPONSOR") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -94,6 +115,30 @@ export async function DELETE(
     );
   }
 
-  await prisma.scholarship.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
+  if (!canManageScholarship(user, existing.organizationId)) {
+    return NextResponse.json(
+      { error: "Forbidden: cross-tenant deletion denied" },
+      { status: 403 }
+    );
+  }
+
+  const archived = await prisma.scholarship.update({
+    where: { id },
+    data: {
+      deletedAt: new Date(),
+      status: "ARCHIVED",
+    },
+    include: {
+      organization: { select: { id: true, name: true, slug: true } },
+    },
+  });
+
+  await trackEvent({
+    userId: user.id,
+    organizationId: user.organizationId,
+    eventName: "scholarship_archived",
+    properties: { scholarshipId: id },
+  });
+
+  return NextResponse.json({ ok: true, scholarship: archived });
 }

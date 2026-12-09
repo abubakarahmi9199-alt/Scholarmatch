@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { trackEvent } from "@/lib/analytics";
 import { prisma } from "@/lib/prisma";
 import { getStripeClient, isStripeEnabled } from "@/lib/stripe";
 
@@ -32,9 +33,17 @@ export async function POST(request: Request) {
       webhookSecret
     );
 
+    const existing = await prisma.billingEvent.findUnique({
+      where: { externalEventId: event.id },
+    });
+    if (existing) {
+      return NextResponse.json({ received: true, duplicate: true });
+    }
+
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
       const userId = session.metadata?.userId;
+      const organizationId = session.metadata?.organizationId;
       if (userId) {
         await prisma.user.update({
           where: { id: userId },
@@ -48,12 +57,44 @@ export async function POST(request: Request) {
                 : null,
           },
         });
+        if (organizationId) {
+          await prisma.organization
+            .update({
+              where: { id: organizationId },
+              data: { plan: "PRO" },
+            })
+            .catch(() => {});
+        }
+        await trackEvent({
+          userId,
+          organizationId: organizationId ?? null,
+          eventName: "plan_upgraded",
+          properties: { plan: "PRO", provider: "STRIPE" },
+        });
       }
+      await prisma.billingEvent.create({
+        data: {
+          userId: userId ?? null,
+          organizationId: organizationId ?? null,
+          provider: "STRIPE",
+          externalEventId: event.id,
+          eventType: event.type,
+          status: "PROCESSED",
+        },
+      });
     } else if (event.type === "customer.subscription.deleted") {
       const subscription = event.data.object;
       await prisma.user.updateMany({
         where: { stripeSubscriptionId: subscription.id },
         data: { plan: "FREE" },
+      });
+      await prisma.billingEvent.create({
+        data: {
+          provider: "STRIPE",
+          externalEventId: event.id,
+          eventType: event.type,
+          status: "PROCESSED",
+        },
       });
     }
 
